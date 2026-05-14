@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background: #f4f6f9; padding: 20px; }
+    .container { max-width: 1000px; margin: auto; }
+    .nav-btn { background: #333; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; display: inline-block; margin-bottom: 20px; }
+    .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 25px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+    th, td { border: 1px solid #dee2e6; padding: 10px; text-align: center; }
+    th { background-color: #343a40; color: white; }
+    .btn { padding: 6px 12px; cursor: pointer; border: none; border-radius: 5px; color: white; font-size: 13px; }
+    .btn-add { background: #28a745; font-size: 14px; padding: 8px 15px; } 
+    .btn-del { background: #dc3545; } .btn-import { background: #17a2b8; } .btn-photo { background: #f39c12; }
+    input[type="text"], input[type="number"] { padding: 8px; border: 1px solid #ccc; border-radius: 4px; margin-right: 5px; }
+    #loader { display: none; color: #f39c12; font-weight: bold; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="index.html" class="nav-btn">🏠 ກັບໜ້າຫຼັກ</a>
+    <h1 style="color: #2c3e50;">⚙️ ແຜງຄວບຄຸມລະບົບ (Admin)</h1>
+
+    <div class="card">
+      <h3>➕ ເພີ່ມນັກສຶກສາໃໝ່ (ສ້າງລະຫັດອັດຕະໂນມັດ)</h3>
+      <input type="text" id="newGrade" placeholder="ປີຮຽນ (ເຊັ່ນ 2)" style="width: 100px;">
+      <input type="number" id="newRoom" placeholder="ຫ້ອງ" style="width: 70px;">
+      <input type="number" id="newNo" placeholder="ເລກທີ" style="width: 70px;">
+      <input type="text" id="newName" placeholder="ຊື່ ແລະ ນາມສະກຸນ">
+      <button class="btn btn-add" onclick="manualAdd()">ເພີ່ມຂໍ້ມູນ</button>
+      <hr>
+      <h4>📂 ນຳເຂົ້າ CSV (ປີຮຽນ, ຫ້ອງ, ເລກທີ, ຊື່ ແລະ ນາມສະກຸນ)</h4>
+      <input type="file" id="csvFile" accept=".csv">
+      <button class="btn btn-import" onclick="importCSV()">ອັບໂຫຼດລາຍຊື່</button>
+    </div>
+
+    <div class="card">
+      <h3>📋 ຖານຂໍ້ມູນນັກສຶກສາ</h3>
+      <div id="loader">ລະບົບກຳລັງປະມວນຜົນ ກະລຸນາລໍຖ້າ...</div>
+      <div id="studentTable">ກຳລັງໂຫຼດຂໍ້ມູນຈາກ Google Sheets...</div>
+    </div>
+  </div>
+
+  <input type="file" id="singlePhotoUpload" accept="image/*" style="display:none;" onchange="processSingleFace()">
+
+  <script>
+    // 🔴 นำ URL ของ Web App จาก Google Apps Script มาใส่ตรงนี้ครับ
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyQ7H-Fnr5KVPgxMR4CnXN7bdeg6X86KyAfCw8GFfU5tRu8tCDK4Naq9KaZuCoM-utm/exec";
+
+    async function callAPI(action, payload = {}) {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      return response.json();
+    }
+
+    let currentUploadId = null;
+    let isModelLoaded = false;
+    window.onload = loadStudents;
+
+    function generateAutoId(grade, room, no) {
+      let g = String(grade).replace(/\D/g, ''); 
+      let r = String(room); 
+      let n = String(no).padStart(2, '0'); 
+      return g + r + n;
+    }
+
+    async function loadStudents() {
+      const res = await callAPI('getAllStudents');
+      if (res.status === 'success') {
+        let html = '<table><tr><th>ID</th><th>ປີຮຽນ</th><th>ຫ້ອງ</th><th>ເລກທີ</th><th>ຊື່</th><th>ສະຖານະຮູບ</th><th>ຈັດການ</th><th>ลบ</th></tr>';
+        res.data.forEach(s => {
+          html += `<tr>
+            <td style="color:#007bff;"><b>${s.id}</b></td><td>${s.grade}</td><td>${s.room}</td><td>${s.no}</td><td style="text-align:left;">${s.name}</td>
+            <td style="color: ${s.hasFace ? 'green' : 'red'};">${s.hasFace ? '✅ ມີຮູບ' : '❌ ບໍ່ມີຮູບ'}</td>
+            <td><button class="btn btn-photo" onclick="triggerPhotoUpload('${s.id}')">📷 ປ່ຽນ</button></td>
+            <td><button class="btn btn-del" onclick="deleteStudent('${s.id}')">ลบ</button></td>
+          </tr>`;
+        });
+        html += '</table>';
+        document.getElementById('studentTable').innerHTML = html;
+      }
+    }
+
+    async function manualAdd() {
+      const grade = document.getElementById('newGrade').value;
+      const room = document.getElementById('newRoom').value;
+      const no = document.getElementById('newNo').value;
+      const name = document.getElementById('newName').value;
+      if(!grade || !room || !no || !name) return alert("ພິມຂໍ້ມູນໃຫ້ຄົບຖ້ວນ");
+
+      const autoId = generateAutoId(grade, room, no);
+      const res = await callAPI('addStudentManual', { student: { id: autoId, grade: grade, room: room, no: no, name: name } });
+      alert(res.data);
+      loadStudents();
+    }
+
+    async function deleteStudent(id) {
+      if(confirm('ຢຶນຢັນເລກລະຫັດ ' + id + '?')) {
+        const res = await callAPI('deleteStudent', { id: id });
+        alert(res.data);
+        loadStudents();
+      }
+    }
+
+    function importCSV() {
+      const file = document.getElementById('csvFile').files[0];
+      if(!file) return alert("ເລືອກຟາຍ CSV ກ່ອນ");
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        const rows = e.target.result.split('\n').map(r => r.trim()).filter(r => r);
+        rows.shift();
+        let dataToUpload = [];
+        rows.forEach(row => {
+          const cols = row.split(',');
+          if(cols.length >= 4) {
+            dataToUpload.push([generateAutoId(cols[0], cols[1], cols[2]), cols[0], cols[1], cols[2], cols[3], ""]);
+          }
+        });
+        const res = await callAPI('uploadStudentBatch', { data: dataToUpload });
+        alert(res.data);
+        loadStudents();
+      };
+      reader.readAsText(file, 'windows-874'); // ລໍຖ້າຮັບຟາຍ Excel
+    }
+
+    async function triggerPhotoUpload(id) {
+      currentUploadId = id;
+      document.getElementById('singlePhotoUpload').click();
+    }
+
+    async function processSingleFace() {
+      const file = document.getElementById('singlePhotoUpload').files[0];
+      if(!file) return;
+      const loader = document.getElementById('loader');
+      loader.style.display = 'block';
+
+      try {
+        if(!isModelLoaded) {
+          loader.innerText = "ກຳລັງໂຫຼດໂມເດວ AI...";
+          const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
+          await Promise.all([
+            faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+          ]);
+          isModelLoaded = true;
+        }
+
+        loader.innerText = "ສະກັດຂໍ້ມູນໃບໜ້າ...";
+        const detection = await faceapi.detectSingleFace(await faceapi.bufferToImage(file)).withFaceLandmarks().withFaceDescriptor();
+        
+        if(detection) {
+          const res = await callAPI('saveFaceData', { id: currentUploadId, descriptor: Array.from(detection.descriptor) });
+          alert(res.data);
+        } else {
+          alert("❌ AI ບໍ່ພົບໃບໜ້າ ກະລຸນາໃຊ້ຮູບອື່ນ");
+        }
+      } catch(e) {
+        alert("ຂໍ້ຜິດພາດ: " + e.message);
+      }
+      loader.style.display = 'none';
+      loadStudents();
+    }
+  </script>
+</body>
+</html>

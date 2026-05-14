@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ກ້ອງສະແກນຫ້ອງຮຽນ</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background: #2c3e50; color: white; margin: 0; padding: 20px; }
+    .nav-btn { background: #ecf0f1; color: #333; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block; margin-bottom: 20px; }
+    .btn-switch { background: #f39c12; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; cursor: pointer; border: none; margin-left: 10px; }
+    
+    .layout-container { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; max-width: 1000px; margin: auto; }
+    
+    .camera-panel { flex: 1; min-width: 340px; text-align: center; }
+    #video-wrapper { position: relative; border: 5px solid #fff; border-radius: 20px; overflow: hidden; background: #000; box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+    video { transform: scaleX(-1); display: block; width: 100%; height: auto; }
+    #status-box { margin-top: 15px; padding: 15px; background: #fff; color: #333; border-radius: 15px; font-size: 20px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    
+    .list-panel { flex: 1; min-width: 340px; background: white; color: #333; border-radius: 20px; padding: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.3); max-height: 550px; display: flex; flex-direction: column; }
+    .list-header { font-size: 20px; font-weight: bold; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 10px; display: flex; justify-content: space-between; }
+    .student-list { overflow-y: auto; flex: 1; margin: 0; padding: 0; list-style: none; }
+    .student-item { display: flex; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid #f0f0f0; border-radius: 8px; margin-bottom: 5px; transition: 0.3s; background: #fdfdfd; align-items: center; }
+    
+    .btn-manual { background: #3498db; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-family: 'Sarabun'; font-size: 14px; }
+    .btn-manual:hover { background: #2980b9; }
+
+    .scanned-item { background: #d4edda !important; color: #155724; font-weight: bold; border-color: #c3e6cb; }
+    .success { color: #27ae60 !important; font-size: 22px; }
+    .error { color: #e74c3c !important; }
+
+    /* ปุ่มกดเริ่มระบบเพื่อปลดล็อคเสียง */
+    #start-screen { text-align: center; margin-top: 100px; }
+    .btn-start { padding: 20px 40px; font-size: 24px; background: #2ecc71; color: white; border: none; border-radius: 15px; cursor: pointer; box-shadow: 0 5px 15px rgba(46, 204, 113, 0.4); font-family: 'Sarabun', sans-serif; font-weight: bold; transition: 0.3s; }
+    .btn-start:hover { background: #27ae60; transform: translateY(-3px); }
+  </style>
+</head>
+<body>
+
+  <div style="max-width: 1000px; margin: auto;">
+    <a href="index.html" class="nav-btn">🏠 ກັບໜ້າຫຼັກ</a>
+  </div>
+
+  <div id="start-screen">
+    <h2 id="start-title">ກຽມຄວາມພ້ອມລະບົບສະແກນ</h2>
+    <p style="color: #bdc3c7; margin-bottom: 30px;">ກະລຸນາກົດປຸ່ມດ້ານລຸ່ມເພື່ອອະນຸຍາດໃຫ້ລະບົບໃຊ້ກ້ອງແລະຫຼິ້ນສຽງ</p>
+    <button onclick="startSystem()" class="btn-start">▶️ ເລີ່ມລະບົບເຊັກຊື່</button>
+  </div>
+
+  <div id="main-system" style="display: none;">
+    <div style="max-width: 1000px; margin: auto; text-align: center;">
+      <button onclick="toggleCamera()" class="btn-switch">🔄 ສະລັບກ້ອງ</button>
+      <h2 id="title" style="margin-top: 15px;">ກຳລັໂຫຼດຫ້ອງ...</h2>
+    </div>
+
+    <div class="layout-container">
+      <div class="camera-panel">
+        <div id="video-wrapper"><video id="video" autoplay muted playsinline></video></div>
+        <div id="status-box">ກຳລັງໂຫຼດລະບົບ AI...</div>
+      </div>
+
+      <div class="list-panel">
+        <div class="list-header">
+          <span>📋 ລາຍຊຶ່ນັກສຶກສາ</span>
+          <span id="count-status">0 / 0</span>
+        </div>
+        <ul class="student-list" id="student-ul">
+          <li style="text-align: center; color: #888; padding: 20px;">ກຳລັງໂຫຼດຂໍ້ມູນ...</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 🔴 นำ URL ของ Web App จาก Google Apps Script มาใส่ตรงนี้ครับ
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyQ7H-Fnr5KVPgxMR4CnXN7bdeg6X86KyAfCw8GFfU5tRu8tCDK4Naq9KaZuCoM-utm/exec"; 
+
+    // เปลี่ยนมาใช้ไฟล์เสียง MP3 เพื่อให้รองรับ iPhone/Safari
+    const successSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+
+    async function callAPI(action, payload) {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      return response.json();
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const ROOM = urlParams.get('room') || '1';
+    document.getElementById('title').innerText = "ກ້ອງສະແກນຫ້ອງ " + ROOM;
+    document.getElementById('start-title').innerText = "ກຽມເປີດກ້ອງສະແກນຫ້ອງ " + ROOM;
+    
+    let matcher = null;
+    let isScanning = true;
+    let studentsData = []; 
+    let scannedIds = new Set(); 
+    
+    let currentFacingMode = "user"; 
+    let currentStream = null;
+    let scanInterval = null;
+
+    // ฟังก์ชันปลดล็อคเมื่อครูกดปุ่ม
+    function startSystem() {
+      // เทคนิคปลดล็อคเสียง: สั่งให้เล่นแล้วหยุดทันที เบราว์เซอร์จะจำไว้ว่าเราอนุญาตแล้ว
+      successSound.play().catch(e => console.log(e));
+      successSound.pause();
+      successSound.currentTime = 0;
+
+      // สลับไปแสดงหน้าจอหลัก
+      document.getElementById('start-screen').style.display = 'none';
+      document.getElementById('main-system').style.display = 'block';
+
+      // เริ่มโหลดระบบ
+      init();
+    }
+
+    async function init() {
+      try {
+        const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+
+        document.getElementById('status-box').innerText = "ກຳລັງດຶງຂໍ້ມູນລາຍຊື່...";
+        
+        const res = await callAPI('getStudentsByRoom', { room: ROOM });
+        if(res.status === 'error') throw new Error(res.message);
+        
+        studentsData = res.data;
+        renderStudentList(); 
+
+        if(studentsData.length === 0) {
+          document.getElementById('status-box').innerHTML = `<span class="error">⚠️ ຍັງບໍ່ມີນັກສຶກສາທີ່ມີຮູບໃນຫ້ອງນີ້</span>`;
+        } else {
+          const labeled = studentsData.map(s => new faceapi.LabeledFaceDescriptors(s.id.toString(), [new Float32Array(s.faceData)]));
+          matcher = new faceapi.FaceMatcher(labeled, 0.55);
+          document.getElementById('status-box').innerText = `✅ ພ້ອມສະແກນແລ້ວ`;
+        }
+        startCamera();
+      } catch (e) {
+        document.getElementById('status-box').innerHTML = `<span class="error">❌ ຂັດຂ້ອງ: ${e.message}</span>`;
+      }
+    }
+
+    function renderStudentList() {
+      const ul = document.getElementById('student-ul');
+      document.getElementById('count-status').innerText = `0 / ${studentsData.length}`;
+      
+      let html = '';
+      studentsData.sort((a, b) => a.no - b.no).forEach(s => {
+        html += `
+          <li class="student-item" id="list-${s.id}">
+            <span>ເລກທີ ${s.no} : ${s.name}</span>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <button onclick="manualCheck('${s.id}')" class="btn-manual" id="btn-${s.id}">✍️ ເຊັກຊື່ດ້ວຍມື</button>
+              <span id="icon-${s.id}" style="color:#bdc3c7; width: 60px; text-align: right;">⏳ ລໍ</span>
+            </div>
+          </li>`;
+      });
+      ul.innerHTML = html;
+    }
+
+    async function toggleCamera() {
+      currentFacingMode = (currentFacingMode === "user") ? "environment" : "user";
+      await startCamera();
+    }
+
+    async function startCamera() {
+      const video = document.getElementById('video');
+      
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      if (scanInterval) {
+        clearInterval(scanInterval);
+      }
+
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode } });
+        video.srcObject = currentStream;
+        
+        if(currentFacingMode === "user") {
+          video.style.transform = "scaleX(-1)";
+        } else {
+          video.style.transform = "scaleX(1)";
+        }
+
+        scanInterval = setInterval(async () => {
+          if(!isScanning || !matcher) return; 
+          const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptors();
+          if (detections.length > 0) {
+            const match = matcher.findBestMatch(detections[0].descriptor);
+            if (match.label !== 'unknown' && !scannedIds.has(match.label)) {
+              handleSuccess(match.label, "Face Scan");
+            }
+          }
+        }, 800);
+      } catch (err) {
+        document.getElementById('status-box').innerHTML = `<span class="error">❌ ບໍ່ສາມາດເປີດກ້ອງໄດ້</span>`;
+      }
+    }
+
+    async function manualCheck(id) {
+      if(!scannedIds.has(id)) {
+        if(confirm("ຢືນຢັນການເຊັກຊື່ດ້ວຍຕົນເອງ ລະຫັດ " + id + " ແມ່ນຫຼືບໍ່ແມ່ນ?")) {
+          handleSuccess(id, "Manual");
+        }
+      } else {
+        alert("ນັກສຶກສາລະຫັດນີ້ເຊັກຊື່ໄປຮຽບຮ້ອຍແລ້ວ");
+      }
+    }
+
+    async function handleSuccess(studentId, method) {
+      isScanning = false;
+      scannedIds.add(studentId); 
+      
+      // เล่นเสียง "ติ๊ง" ทันทีที่สแกนติด
+      successSound.currentTime = 0;
+      successSound.play().catch(e => console.log("Audio play error:", e));
+
+      const statusBox = document.getElementById('status-box');
+      statusBox.innerHTML = `<span class="success">🎉 ລະຫັດ ${studentId} ເຊັກຊື່ສຳເລັດ!</span>`;
+      
+      const listItem = document.getElementById(`list-${studentId}`);
+      const listIcon = document.getElementById(`icon-${studentId}`);
+      const btnManual = document.getElementById(`btn-${studentId}`);
+      
+      if(listItem && listIcon) {
+        listItem.classList.add('scanned-item');
+        listIcon.innerHTML = '✅ ມາຮຽນ';
+        if(btnManual) btnManual.style.display = 'none'; 
+        listItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      document.getElementById('count-status').innerText = `${scannedIds.size} / ${studentsData.length}`;
+
+      callAPI('recordAttendance', { id: studentId, method: method }); 
+      
+      setTimeout(() => {
+        statusBox.innerText = "ພ້ອມສະແກນຄົນຕໍ່ໄປ...";
+        isScanning = true;
+      }, 2000);
+    }
+  </script>
+</body>
+</html>

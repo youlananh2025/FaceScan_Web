@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ລົງທະບຽນໃບໜ້າ</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; padding: 20px; text-align: center; background: #f8f9fa; margin: 0; }
+    .box { max-width: 600px; margin: auto; padding: 30px; border-radius: 20px; background: white; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 20px; border-top: 5px solid #3498db; }
+    .nav-btn { background: #333; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; display: inline-block; margin-bottom: 20px; }
+    #status-log { margin-top: 20px; text-align: left; background: #2c3e50; color: white; padding: 15px; border-radius: 10px; height: 150px; overflow-y: auto; font-size: 14px; }
+    
+    /* สไตล์ส่วนกล้อง */
+    #live-video { width: 100%; border-radius: 15px; background: #000; margin-bottom: 10px; border: 3px solid #eee; }
+    .btn-switch { padding: 10px 20px; background: #f39c12; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; margin-bottom: 15px; transition: 0.2s; }
+    .btn-switch:hover { background: #e67e22; }
+    
+    .input-id { padding: 12px; font-size: 20px; width: 60%; text-align: center; border: 2px solid #3498db; border-radius: 10px; margin-bottom: 15px; font-weight: bold; }
+    .btn-capture { padding: 15px 30px; background: #e74c3c; color: white; border: none; border-radius: 10px; cursor: pointer; font-size: 18px; font-weight: bold; transition: 0.2s; width: 60%; }
+    .btn-capture:hover { background: #c0392b; }
+    .btn-upload { padding: 12px 25px; background: #28a745; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; }
+
+    /* --- สไตล์หน้าต่าง Pop-up (Success Modal) --- */
+    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); align-items: center; justify-content: center; }
+    .modal-content { background-color: #fff; padding: 30px; border-radius: 20px; width: 80%; max-width: 400px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.3); animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    @keyframes popIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .icon-success { font-size: 60px; color: #2ecc71; margin-bottom: 10px; display: block; }
+    .btn-ok { padding: 12px 30px; background: #2ecc71; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 18px; font-weight: bold; margin-top: 20px; transition: 0.2s; }
+    .btn-ok:hover { background: #27ae60; transform: translateY(-2px); }
+  </style>
+</head>
+<body>
+  <div style="max-width: 600px; margin: auto; text-align: left;">
+    <a href="index.html" class="nav-btn">🏠 ກັບໜ້າຫຼັກ</a>
+  </div>
+
+  <div class="box">
+    <h2>📷 ຖ່າຍຮູບລົງທະບຽນດ່ວນ</h2>
+    <video id="live-video" autoplay muted playsinline></video>
+    <br>
+    <button onclick="toggleCamera()" class="btn-switch">🔄 ສະລັບກ້ອງ (ໜ້າ/ຫຼັງ)</button>
+    <br>
+    <input type="text" id="studentId" class="input-id" placeholder="ພິມລະຫັດນັກສຶກສາ (ເຊັ່ນ NQ26401001)">
+    <br>
+    <button onclick="captureAndRegister()" id="btn-snap" class="btn-capture">📸 ຖ່າຍຮູບແລະບັນທຶກ</button>
+  </div>
+
+  <div class="box" style="border-top: 5px solid #28a745;">
+    <h2>📂 ອັບໂຫຼດຮູບພາບ (ໝົດທັງຫ້ອງ)</h2>
+    <p>ເລືອກຮູບພາບ (ຕັ້ງຊື່ຟາຍເປັນລະຫັດ ເຊັ່ນ 2901.jpg)</p>
+    <input type="file" id="files" multiple accept="image/*"><br><br>
+    <button onclick="startBatch()" id="btn-batch" class="btn-upload">ເລີ່ມປະມວນຜົນຟາຍ</button>
+  </div>
+  
+  <div style="max-width: 600px; margin: auto;"><div id="status-log">ລໍຖ້າດຳເນີນການ...</div></div>
+
+  <canvas id="hidden-canvas" style="display: none;"></canvas>
+
+  <div id="successModal" class="modal">
+    <div class="modal-content">
+      <span class="icon-success">✅</span>
+      <h2 style="color: #2c3e50; margin: 10px 0;">ບັນທຶກສໍາເລັດ!</h2>
+      <p id="successMessage" style="color: #666; font-size: 16px; margin-bottom: 20px;"></p>
+      <button class="btn-ok" onclick="closeModal()">ຕົກລົງ</button>
+    </div>
+  </div>
+
+  <script>
+    // 🔴 นำ URL ของ Web App จาก Google Apps Script มาใส่ตรงนี้ครับ
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyQ7H-Fnr5KVPgxMR4CnXN7bdeg6X86KyAfCw8GFfU5tRu8tCDK4Naq9KaZuCoM-utm/exec";
+    
+    let allStudents = [];
+    let currentStream = null;
+    let currentFacingMode = "user"; 
+
+    async function callAPI(action, payload) {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      return response.json();
+    }
+
+    async function init() {
+      const log = document.getElementById('status-log');
+      log.innerHTML = "ກຳລັງໂຫຼດໂມເດວ AI ແລະດຶງຖານຂໍ້ມູນນັກສຶກສາ...<br>";
+      
+      try {
+        const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+
+        await startCamera(currentFacingMode);
+
+        const res = await callAPI('getAllStudents');
+        if(res.status === 'success') {
+          allStudents = res.data;
+        }
+        log.innerHTML += "✅ ລະບົບພ້ອມໃຊ້ງານ<br>";
+      } catch (err) {
+        log.innerHTML += `❌ ຂໍ້ຜິດພາດ: ${err.message}<br>`;
+      }
+    }
+
+    async function startCamera(facingMode) {
+      const video = document.getElementById('live-video');
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingMode } });
+        video.srcObject = currentStream;
+        if(facingMode === "user") {
+          video.style.transform = "scaleX(-1)";
+        } else {
+          video.style.transform = "scaleX(1)";
+        }
+      } catch (err) {
+        console.error("ບໍ່ສາມາດສະລັບກ້ອງໄດ້:", err);
+      }
+    }
+
+    async function toggleCamera() {
+      currentFacingMode = (currentFacingMode === "user") ? "environment" : "user";
+      await startCamera(currentFacingMode);
+    }
+
+    // ฟังก์ชันควบคุม Pop-up
+    function showModal(message) {
+      document.getElementById('successMessage').innerText = message;
+      document.getElementById('successModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('successModal').style.display = 'none';
+    }
+
+    async function captureAndRegister() {
+      const idInput = document.getElementById('studentId').value.trim();
+      const log = document.getElementById('status-log');
+
+      if(!idInput) return alert("ກະລຸນາພິມລະຫັດນັກສຶກສາກ່ອນ!");
+
+      const student = allStudents.find(s => s.id == idInput);
+      if(!student) {
+        return alert("❌ ບໍ່ພົບລະຫັດນີ້ໃນລະບົບ ກະລຸນາເພີ່ມຊື່ໃນໜ້າ Admin ກ່ອນ");
+      }
+
+      if(student.hasFace) {
+        if(!confirm("⚠️ ລະຫັດ " + idInput + " ນີ້ເພີ່ມຮູບໄປແລ້ວ ຕ້ອງການ 'ປ່ຽນຮູບໃໝ່' ແມ່ນຫຼືບໍ່ແມ່ນ?")) {
+          return; 
+        }
+      }
+
+      log.innerHTML += `ກຳລັງວິເຄາະໃບໜ້າລະຫັດ ${idInput}...<br>`;
+      
+      const video = document.getElementById('live-video');
+      const canvas = document.getElementById('hidden-canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      try {
+        const detection = await faceapi.detectSingleFace(canvas).withFaceLandmarks().withFaceDescriptor();
+        
+        if(detection) {
+          const res = await callAPI('saveFaceData', { id: idInput, descriptor: Array.from(detection.descriptor) });
+          log.innerHTML += `<span style="color:#2ecc71;">✅ ລະຫັດ ${idInput}: ${res.data}</span><br>`;
+          student.hasFace = true; 
+          
+          // เรียก Pop-up แจ้งเตือนความสำเร็จ
+          showModal(`ລົງທະບຽນໃບໜ້າຂອງນັກສຶກສາລະຫັດ ${idInput} ສຳເລັດແລ້ວ`);
+          
+        } else {
+          log.innerHTML += `<span style="color:#e74c3c;">❌ AI ບໍ່ພົບໃບໜ້າ ກະລຸນາໃຫ້ນັກສຶກສາແນມເບິ່ງກ້ອງ ແລ້ວຖ່າຍໃໝ່</span><br>`;
+        }
+      } catch (err) {
+        log.innerHTML += `<span style="color:#e74c3c;">❌ ເກີດຂໍ້ຜິດພາດ: ${err.message}</span><br>`;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function startBatch() {
+      const input = document.getElementById('files');
+      const log = document.getElementById('status-log');
+      if(input.files.length === 0) return alert("ກະລຸນາເລືອກຟາຍກ່ອນ");
+      
+      document.getElementById('btn-batch').disabled = true;
+      log.innerHTML += `ເລີ່ມປະມວນຜົນ ${input.files.length} ไฟล์...<br>`;
+
+      let successCount = 0;
+
+      for (let file of input.files) {
+        const id = file.name.split('.')[0];
+        try {
+          const img = await faceapi.bufferToImage(file);
+          const detection = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
+          
+          if(detection) {
+            const res = await callAPI('saveFaceData', { id: id, descriptor: Array.from(detection.descriptor) });
+            log.innerHTML += `<span style="color:#2ecc71;">✅ ລະຫັດ ${id}: ${res.data}</span><br>`;
+            const student = allStudents.find(s => s.id == id);
+            if(student) student.hasFace = true;
+            successCount++;
+          } else {
+            log.innerHTML += `<span style="color:#e74c3c;">❌ ລະຫັດ ${id}: ກວດສອບແລ້ວບໍ່ພົບເຫັນໃບໜ້າ</span><br>`;
+          }
+        } catch(e) {
+          log.innerHTML += `<span style="color:#e74c3c;">❌ ລະຫັດ ${id}: ຟາຍມີບັນຫາ</span><br>`;
+        }
+        log.scrollTop = log.scrollHeight;
+      }
+      log.innerHTML += "<b>--- ສຳເລັດການອັບໂຫຼດ ---</b><br>";
+      document.getElementById('btn-batch').disabled = false;
+
+      // เรียก Pop-up แจ้งสรุปยอดเมื่อทำไฟล์เสร็จ
+      showModal(`ປະມວນຜົນສຳເລັດ\nບັນທຶກຮູບພາບສຳເລັດ ${successCount} ຈາກ ${input.files.length} ຮູບ`);
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
